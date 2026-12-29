@@ -1,0 +1,606 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>CapCut Auto AI — Self-Running Chromebook Editor</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      background: #0d0e12;
+      color: #f1f5f9;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    .topbar {
+      background: #14161d;
+      border-bottom: 1px solid #232734;
+      padding: 10px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand { font-weight: 900; font-size: 1.05rem; color: #fff; display: flex; align-items: center; gap: 8px; }
+    .brand span { background: #00f2fe; color: #090d16; padding: 2px 7px; border-radius: 5px; font-size: 0.75rem; }
+    .prompt-bar {
+      flex: 1;
+      max-width: 620px;
+      display: flex;
+      gap: 8px;
+    }
+    .prompt-bar input {
+      flex: 1;
+      background: #090a0d;
+      border: 1px solid #2c3142;
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .prompt-bar input:focus { border-color: #00f2fe; }
+    .btn {
+      border: none;
+      padding: 8px 15px;
+      border-radius: 8px;
+      font-weight: 800;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .btn-ai { background: linear-gradient(90deg, #00f2fe, #4facfe); color: #060912; }
+    .btn-export { background: #fe2c55; color: #fff; }
+    .btn-export:hover { background: #e11d48; }
+    .workspace {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+    .sidebar {
+      width: 270px;
+      background: #14161d;
+      border-right: 1px solid #232734;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+    .side-title { font-size: 0.78rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; }
+    .import-box {
+      border: 2px dashed #2e3446;
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+      cursor: pointer;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      background: #0f1117;
+    }
+    .import-box:hover { border-color: #00f2fe; color: #fff; }
+    input[type="file"] { display: none; }
+    .clip-bin { display: flex; flex-direction: column; gap: 6px; font-size: 0.8rem; color: #94a3b8; }
+    .bin-item { background: #1c202b; padding: 7px 10px; border-radius: 6px; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .player-area {
+      flex: 1;
+      background: #090a0d;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+    }
+    canvas {
+      background: #000;
+      border-radius: 10px;
+      border: 1px solid #262b38;
+      max-height: 54vh;
+      aspect-ratio: 9 / 16;
+      box-shadow: 0 10px 35px rgba(0,0,0,0.85);
+    }
+    .controls {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+    }
+    .timeline {
+      height: 185px;
+      background: #14161d;
+      border-top: 1px solid #232734;
+      padding: 10px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      position: relative;
+    }
+    .tl-header { display: flex; justify-content: space-between; font-size: 0.78rem; color: #94a3b8; }
+    .tracks {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: relative;
+      background: #0d0e12;
+      border-radius: 8px;
+      padding: 8px;
+      overflow: hidden;
+    }
+    .track {
+      height: 32px;
+      border-radius: 6px;
+      display: flex;
+      gap: 3px;
+      align-items: center;
+    }
+    .t-block {
+      flex: 1;
+      height: 100%;
+      border-radius: 5px;
+      padding: 0 8px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .t-text { background: #7c3aed; color: #fff; }
+    .t-vid { background: #0284c7; color: #fff; }
+    .t-fx { background: #db2777; color: #fff; }
+    .t-aud { background: #059669; color: #fff; width: 100%; }
+    #playhead {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 8px;
+      width: 2px;
+      background: #fff;
+      box-shadow: 0 0 8px #00f2fe;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+
+  <div class="topbar">
+    <div class="brand">✂️ CapCut Web <span>AUTO AI</span></div>
+    <div class="prompt-bar">
+      <input type="text" id="aiPrompt" value="Make a BMW M4 phonk edit with speed ramp and shake" placeholder="Type prompt (e.g. BMW phonk edit, Sad football edit, Retro Ballon d'Or)...">
+      <button class="btn btn-ai" onclick="autoBuildTimeline(false)">✨ Auto-Edit</button>
+    </div>
+    <button class="btn btn-export" onclick="autoBuildTimeline(true)">Export (.webm)</button>
+  </div>
+
+
+  <div class="workspace">
+    <div class="sidebar">
+      <div class="side-title">1. Import Media</div>
+      <label class="import-box">
+        + Import Photos / Videos
+        <input type="file" id="mediaFiles" accept="video/*,image/*" multiple>
+      </label>
+      <label class="import-box">
+        + Import Audio (.mp3 / .wav)
+        <input type="file" id="audioFile" accept="audio/*">
+      </label>
+      <div class="side-title">Project Bin</div>
+      <div class="clip-bin" id="clipBin">
+        <div class="bin-item">No media imported yet</div>
+      </div>
+    </div>
+
+
+    <div class="player-area">
+      <canvas id="stage" width="540" height="960"></canvas>
+      <div class="controls">
+        <button class="btn" style="background:#232734;color:#fff;" onclick="autoBuildTimeline(false)">▶️ Replay Edit</button>
+        <span id="statusText">Ready — click Auto-Edit or Export!</span>
+      </div>
+    </div>
+  </div>
+
+
+  <div class="timeline">
+    <div class="tl-header">
+      <span>MULTI-TRACK TIMELINE (Auto-Synced by AI)</span>
+      <span id="timecode">00:00.0 / 00:00.0</span>
+    </div>
+    <div class="tracks" id="tracksBox">
+      <div id="playhead"></div>
+      <div class="track" id="trackText"><div class="t-block t-text">T | Auto Captions Track</div></div>
+      <div class="track" id="trackVid"><div class="t-block t-vid">🎬 | Video / Photo Cuts Track</div></div>
+      <div class="track" id="trackFx"><div class="t-block t-fx">⚡ | Auto Transitions & Effects</div></div>
+      <div class="track" id="trackAud"><div class="t-block t-aud" id="audBlock">🎵 | Audio Track (No song loaded)</div></div>
+    </div>
+  </div>
+
+
+  <script>
+    const stage = document.getElementById('stage');
+    const ctx = stage.getContext('2d');
+    const statusText = document.getElementById('statusText');
+    const playhead = document.getElementById('playhead');
+    const timecode = document.getElementById('timecode');
+
+
+    let mediaPool = new Array();
+    let songUrl = null;
+    let songTitle = "No song loaded";
+    let isPlaying = false;
+
+
+    const scanCanvas = document.createElement('canvas');
+    scanCanvas.width = 4; scanCanvas.height = 4;
+    const sCtx = scanCanvas.getContext('2d');
+    sCtx.fillStyle = 'rgba(0,0,0,0.28)';
+    sCtx.fillRect(0, 0, 4, 2);
+    const scanPattern = ctx.createPattern(scanCanvas, 'repeat');
+
+
+    document.getElementById('mediaFiles').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files);
+      if (!files.length) return;
+      mediaPool = new Array();
+      const bin = document.getElementById('clipBin');
+      bin.innerHTML = '';
+
+
+      for (let f of files) {
+        const url = URL.createObjectURL(f);
+        const itemDiv = document.createElement('div');
+        itemDiv.className = 'bin-item';
+        itemDiv.innerText = '🎞️ ' + f.name;
+        bin.appendChild(itemDiv);
+
+
+        if (f.type.startsWith('video/')) {
+          const v = document.createElement('video');
+          v.src = url; v.muted = true; v.loop = true; v.playsInline = true;
+          await new Promise(r => { v.onloadeddata = r; });
+          mediaPool.push({ type: 'video', el: v, name: f.name });
+        } else if (f.type.startsWith('image/')) {
+          const img = new Image();
+          img.src = url;
+          await new Promise(r => { img.onload = r; });
+          mediaPool.push({ type: 'image', el: img, name: f.name });
+        }
+      }
+      statusText.innerText = `Loaded ${mediaPool.length} media file(s)!`;
+    });
+
+
+    document.getElementById('audioFile').addEventListener('change', (e) => {
+      const f = e.target.files.item(0);
+      if (!f) return;
+      songUrl = URL.createObjectURL(f);
+      songTitle = f.name;
+      document.getElementById('audBlock').innerText = '🎵 | ' + f.name;
+      statusText.innerText = 'Audio imported!';
+    });
+
+
+    function generatePlan(prompt) {
+      const p = prompt.toLowerCase();
+      if (p.includes('bmw') || p.includes('car') || p.includes('drift') || p.includes('m4')) {
+        return {
+          sec: 1.5, speed: 0.85, shake: true, whip: true, hud: true, box: false, crt: false,
+          font: 'impact', filter: 'contrast(135%) brightness(85%) saturate(125%)', accent: '#00f2fe', flash: 4.8,
+          fxLabel: 'Whip-Zoom + Beat Shake',
+          lines: new Array("THEY SAID IT'S JUST A CAR.", "UNTIL THE COLD START.", "3:00 AM HIGHWAY.", "NO WORDS. JUST BOOST.", "B M W   M - P O W E R. 🏎️💨")
+        };
+      }
+      if (p.includes('retro') || p.includes('crt') || p.includes('ballon') || p.includes('griezmann')) {
+        return {
+          sec: 2.2, speed: 0.75, shake: false, whip: false, hud: false, box: true, crt: true,
+          font: '3tier', filter: 'contrast(124%) brightness(85%) saturate(90%)', accent: '#fe2c55', flash: 4.2,
+          fxLabel: 'CRT Scanlines + Flash Cut',
+          lines: new Array(
+            "IN PRIME MESSI-RONALDO | BALLON D'OR RACE, XAVI CAME 3RD | (and we talk about him)",
+            "| BUT WE NEVER TALK | ABOUT THIS GUY",
+            "WON THE GOLDEN BOOT | IN EURO 2016 |",
+            "ALSO FINISHED 3RD | IN THE 2016 BALLON D'OR |"
+          )
+        };
+      }
+      if (p.includes('sad') || p.includes('emotional') || p.includes('football')) {
+        return {
+          sec: 2.8, speed: 0.62, shake: false, whip: false, hud: false, box: false, crt: false,
+          font: 'serif', filter: 'contrast(120%) brightness(75%) saturate(60%)', accent: '#94a3b8', flash: 2.0,
+          fxLabel: '0.62x Slow-Mo + Vignette',
+          lines: new Array("Men and their inability to express... 🥀", "He never told anyone how much it hurt.", "Still showed up every single day.", "The last one hits different. 💔")
+        };
+      }
+      const clean = prompt.toUpperCase().replace(/[^A-Z0-9\s]/g, '').trim() || "AUTO EDIT";
+      return {
+        sec: 1.6, speed: 0.9, shake: true, whip: true, hud: false, box: false, crt: false,
+        font: 'impact', filter: 'contrast(135%) brightness(88%) saturate(115%)', accent: '#ffcc00', flash: 5.0,
+        fxLabel: 'Flash Punch + Shake',
+        lines: new Array(clean, "THEY NEVER SAW IT COMING.", "NO LIMITS.", "UNSTOPPABLE. ⚡")
+      };
+    }
+
+
+    function renderTimelineBlocks(plan) {
+      const tText = document.getElementById('trackText');
+      const tVid = document.getElementById('trackVid');
+      const tFx = document.getElementById('trackFx');
+      tText.innerHTML = ''; tVid.innerHTML = ''; tFx.innerHTML = '';
+
+
+      plan.lines.forEach((line, i) => {
+        const b1 = document.createElement('div');
+        b1.className = 't-block t-text';
+        b1.innerText = 'T: ' + line.replace(/\|/g, ' ');
+        tText.appendChild(b1);
+
+
+        const b2 = document.createElement('div');
+        b2.className = 't-block t-vid';
+        const mItem = mediaPool.length > 0 ? mediaPool.at(i % mediaPool.length) : null;
+        b2.innerText = mItem ? mItem.name : `Scene ${i + 1}`;
+        tVid.appendChild(b2);
+
+
+        const b3 = document.createElement('div');
+        b3.className = 't-block t-fx';
+        b3.innerText = '⚡ ' + plan.fxLabel;
+        tFx.appendChild(b3);
+      });
+    }
+
+
+    function drawCover(el, x, y, w, h) {
+      const mw = el.videoWidth || el.naturalWidth || el.width || 540;
+      const mh = el.videoHeight || el.naturalHeight || el.height || 960;
+      const s = Math.max(w / mw, h / mh);
+      ctx.drawImage(el, x + (w - mw * s) / 2, y + (h - mh * s) / 2, mw * s, mh * s);
+    }
+
+
+    function strokeFill(txt, x, y, fill, sw = 6) {
+      if (!txt) return;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = sw;
+      ctx.strokeStyle = 'rgba(0,0,0,0.92)';
+      ctx.strokeText(txt, x, y);
+      ctx.fillStyle = fill;
+      ctx.fillText(txt, x, y);
+    }
+
+
+    function wrapLines(text, maxW) {
+      const words = text.split(' ');
+      const out = new Array();
+      let cur = '';
+      for (let w of words) {
+        let t = cur ? cur + ' ' + w : w;
+        if (ctx.measureText(t).width > maxW) { out.push(cur); cur = w; }
+        else cur = t;
+      }
+      if (cur) out.push(cur);
+      return out;
+    }
+
+
+    async function autoBuildTimeline(doExport) {
+      if (isPlaying) return;
+      const prompt = document.getElementById('aiPrompt').value.trim();
+      const plan = generatePlan(prompt);
+      renderTimelineBlocks(plan);
+
+
+      isPlaying = true;
+      const totalDur = plan.lines.length * plan.sec * 1000;
+      let audioEl = null, recorder = null;
+      let chunks = new Array();
+      const cStream = stage.captureStream(30);
+      let finalStream = cStream;
+
+
+      if (songUrl) {
+        try {
+          audioEl = new Audio(songUrl);
+          const aCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (aCtx.state === 'suspended') await aCtx.resume();
+          const src = aCtx.createMediaElementSource(audioEl);
+          const dest = aCtx.createMediaStreamDestination();
+          src.connect(dest);
+          src.connect(aCtx.destination);
+          finalStream = new MediaStream(cStream.getVideoTracks().concat(dest.stream.getAudioTracks()));
+          await audioEl.play();
+        } catch (e) {
+          if (audioEl) audioEl.play();
+        }
+      }
+
+
+      if (doExport) {
+        recorder = new MediaRecorder(finalStream);
+        recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        recorder.onstop = () => {
+          const blob = new Blob(chunks, { type: 'video/webm' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'capcut_auto_edit.webm';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          statusText.innerText = "✅ Exported 'capcut_auto_edit.webm' to Downloads!";
+        };
+        recorder.start(200);
+      }
+
+
+      const startT = performance.now();
+      let lastIdx = -1;
+      const barH = plan.box ? 135 : 0;
+      const fY = barH, fH = stage.height - barH * 2;
+      const tracksBox = document.getElementById('tracksBox');
+
+
+      function frame(now) {
+        const elapsed = now - startT;
+        const pct = Math.min(1, elapsed / totalDur);
+        playhead.style.left = (8 + pct * (tracksBox.clientWidth - 18)) + 'px';
+        timecode.innerText = `00:{(totalDur / 1000).toFixed(1).padStart(4, '0')}`;
+
+
+        if (elapsed >= totalDur) {
+          isPlaying = false;
+          if (audioEl) audioEl.pause();
+          mediaPool.forEach(m => { if (m.type === 'video') m.el.pause(); });
+          if (recorder && recorder.state !== 'inactive') {
+            statusText.innerText = "⏳ Finalizing export...";
+            recorder.stop();
+          } else {
+            statusText.innerText = "✅ Edit complete! Click Export to download.";
+          }
+          return;
+        }
+
+
+        statusText.innerText = doExport ? "🔴 Exporting video... Keep tab open!" : "▶️ AI Auto-Editing timeline...";
+        const idx = Math.min(Math.floor(elapsed / (plan.sec * 1000)), plan.lines.length - 1);
+        const prog = (elapsed % (plan.sec * 1000)) / (plan.sec * 1000);
+
+
+        if (idx !== lastIdx) {
+          lastIdx = idx;
+          if (mediaPool.length > 0) {
+            mediaPool.forEach(m => { if (m.type === 'video') m.el.pause(); });
+            const cur = mediaPool.at(idx % mediaPool.length);
+            if (cur && cur.type === 'video') {
+              cur.el.currentTime = 0;
+              cur.el.playbackRate = plan.speed;
+              cur.el.play();
+            }
+          }
+        }
+
+
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, stage.width, stage.height);
+
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, fY, stage.width, fH);
+        ctx.clip();
+
+
+        let zoom = prog < 0.15 ? 1.18 - (prog / 0.15) * 0.15 : 1.03 + prog * 0.08;
+        if (plan.whip && prog > 0.85) zoom += ((prog - 0.85) / 0.15) * 0.25;
+        const sx = (plan.shake && prog < 0.20) ? (Math.random() - 0.5) * 22 : 0;
+        const sy = (plan.shake && prog < 0.20) ? (Math.random() - 0.5) * 22 : 0;
+
+
+        ctx.translate(stage.width / 2 + sx, stage.height / 2 + sy);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-stage.width / 2, -stage.height / 2);
+
+
+        ctx.filter = plan.filter;
+        if (mediaPool.length > 0) {
+          const item = mediaPool.at(idx % mediaPool.length);
+          if (item && item.el) drawCover(item.el, 0, fY, stage.width, fH);
+        } else {
+          const g = ctx.createRadialGradient(270, 480, 40, 270, 480, 560);
+          g.addColorStop(0, plan.hud ? '#091e3a' : '#1e293b');
+          g.addColorStop(1, '#04060a');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, fY, stage.width, fH);
+        }
+        ctx.filter = 'none';
+        ctx.restore();
+
+
+        if (plan.crt) {
+          ctx.fillStyle = scanPattern;
+          ctx.fillRect(0, fY, stage.width, fH);
+        }
+
+
+        const vig = ctx.createRadialGradient(270, 480, 130, 270, 480, 500);
+        vig.addColorStop(0, 'rgba(0,0,0,0.06)');
+        vig.addColorStop(1, 'rgba(0,0,0,0.75)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, fY, stage.width, fH);
+
+
+        if (plan.hud) {
+          ctx.fillStyle = '#00a8ff'; ctx.fillRect(24, 24, 34, 6);
+          ctx.fillStyle = '#0047ab'; ctx.fillRect(58, 24, 34, 6);
+          ctx.fillStyle = '#e60026'; ctx.fillRect(92, 24, 34, 6);
+          const kmh = Math.floor(140 + (idx * 38) + prog * 45);
+          ctx.font = '800 16px monospace';
+          ctx.textAlign = 'right';
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.fillText(`${kmh} KM/H  |  SPORT+`, stage.width - 24, 32);
+        }
+
+
+        if (plan.box) {
+          ctx.fillStyle = 'rgba(255,255,255,0.75)';
+          ctx.fillRect(18, fY, stage.width - 36, 2);
+          ctx.fillRect(18, fY + fH - 2, stage.width - 36, 2);
+        }
+
+
+        if (prog < 0.13) {
+          ctx.fillStyle = `rgba(255,255,255,${(0.13 - prog) * plan.flash})`;
+          ctx.fillRect(0, fY, stage.width, fH);
+        }
+
+
+        const pop = Math.min(1, prog * 9);
+        ctx.save();
+        ctx.textAlign = 'center';
+
+
+        if (plan.font === '3tier') {
+          const parts = plan.lines.at(idx).split('|').map(s => s.trim());
+          ctx.translate(stage.width / 2, stage.height / 2);
+          ctx.scale(0.92 + pop * 0.08, 0.92 + pop * 0.08);
+          ctx.font = '800 17px "Segoe UI", sans-serif';
+          strokeFill(parts.at(0) || '', 0, -28, '#e2e8f0', 5);
+          ctx.font = '900 24px "Segoe UI", sans-serif';
+          strokeFill(parts.at(1) || '', 0, 4, '#ffffff', 6);
+          ctx.shadowColor = '#ff1e42'; ctx.shadowBlur = 14;
+          ctx.font = '800 22px "Segoe UI", sans-serif';
+          strokeFill(parts.at(2) || '', 0, 34, '#ff3355', 6);
+        } else if (plan.font === 'serif') {
+          ctx.globalAlpha = Math.min(1, prog * 5);
+          ctx.font = 'italic 600 30px Georgia, serif';
+          ctx.shadowColor = 'rgba(0,0,0,0.95)'; ctx.shadowBlur = 12;
+          ctx.fillStyle = '#f8fafc';
+          const lines = wrapLines(plan.lines.at(idx), 440);
+          lines.forEach((l, i) => ctx.fillText(l, stage.width / 2, 680 + i * 42));
+        } else {
+          ctx.translate(stage.width / 2, stage.height / 2);
+          ctx.scale(0.88 + pop * 0.12, 0.88 + pop * 0.12);
+          ctx.font = '900 34px "Segoe UI", sans-serif';
+          const lines = wrapLines(plan.lines.at(idx).toUpperCase(), 450);
+          lines.forEach((l, i) => {
+            const yOff = (i - (lines.length - 1) / 2) * 46;
+            strokeFill(l, 0, yOff, i === 0 ? plan.accent : '#ffffff', 7);
+          });
+        }
+        ctx.restore();
+
+
+        requestAnimationFrame(frame);
+      }
+
+
+      requestAnimationFrame(frame);
+    }
+  </script>
+</body>
+</html>
